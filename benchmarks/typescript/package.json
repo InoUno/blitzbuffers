@@ -1,0 +1,17 @@
+{
+  "name": "blitzbuffers-typescript-benchmarks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "bench": "node src/main.ts"
+  },
+  "dependencies": {
+    "flatbuffers": "^25.2.10",
+    "protobufjs": "^7.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

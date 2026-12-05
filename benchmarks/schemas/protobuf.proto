@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package bench_protobuf;
+
+enum EntityType {
+    Player = 0;
+    Enemy = 1;
+    Neutral = 2;
+}
+
+message Position {
+    float x = 1;
+    float y = 2;
+    float z = 3;
+}
+
+message Entity {
+    EntityType type = 1;
+    Position position = 2;
+    string name = 3;
+    repeated Entity related = 4;
+}

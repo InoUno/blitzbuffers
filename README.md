@@ -82,7 +82,7 @@ You can specify one or more languages in a single command-line:
 python3 -m blitzbuffers <schema-path> [-l <language> <output-file-path>]
 ```
 
-Available languages are currently: `cpp`, `rust`
+Available languages are currently: `cpp`, `rust`, `ts` (TypeScript)
 
 # Benchmarks
 
@@ -111,3 +111,51 @@ Deserialization/usage is the same for blitzbuffers no matter the setup. Checked 
 | Blitzbuffers (raw storage)  | 107.1 ns    | -         | -
 | Flatbuffers                 | 410.8 ns    | 595.9 ns  | 129.9 ns
 
+## TypeScript
+
+Measured on Node.js 24 with the same data as above (`just bench-ts`). Checked vs. unchecked is whether the buffer is verified before the data in it is used. The JavaScript flatbuffers library has no verifier, and protobuf and JSON always validate while parsing. The builder setups (blitzbuffers and flatbuffers) reuse their builder and return a zero-copy view of the output.
+
+| Setup | Size | Serialization | Deserialization/Usage (checked) | Deserialization/Usage (unchecked) | Roundtrip |
+|-|-|-|-|-|-|
+| Blitzbuffers (builder)        | 194 B | 404 ns  | 646 ns  | 490 ns  | 1.17 µs |
+| Blitzbuffers (raw objects)    | 194 B | 911 ns  | 852 ns  | -       | 1.88 µs |
+| Flatbuffers                   | 288 B | 4.49 µs | -       | 1.51 µs | 5.87 µs |
+| Protobuf (protobufjs)         | 194 B | 2.98 µs | 1.68 µs | -       | 4.77 µs |
+| JSON (`stringify`/`parse`)    | 451 B | 1.84 µs | 3.46 µs | -       | 5.28 µs |
+| JSON (as UTF-8 bytes)         | 451 B | 2.94 µs | 3.73 µs | -       | 6.52 µs |
+
+# TypeScript usage
+
+The generated TypeScript file is self-contained (no runtime dependency) and only uses erasable syntax, so it can be run directly by Node.js 22.18+ or compiled by any bundler. For every struct and tagged union in the schema it contains:
+
+- a plain **raw** type (`Entity`), used for encoding/decoding whole objects,
+- a **builder** (`EntityBuilder`) to write directly into a buffer, field by field,
+- a **viewer** (`EntityViewer`) to read fields directly from a buffer without decoding the rest of it,
+- a **type object** of the same name (`Entity`) with `encode`, `decode`, `view`, `viewUnchecked` and `newOn`.
+
+64-bit and 128-bit integers are `bigint`. Tagged unions are discriminated unions on `tag`, e.g. `{ tag: "Circle", value: { _0: 2.5 } }`.
+
+```ts
+import { BlitzBackend, Entity, EntityType } from "./schema.ts";
+
+// Encode and decode whole objects
+const bytes = Entity.encode({ type: EntityType.Player, position: { x: 1, y: 2, z: 3 }, name: "Player", related: [] });
+const entity = Entity.decode(bytes);
+
+// Or write directly into a reusable backend...
+const backend = new BlitzBackend();
+const builder = Entity.newOn(backend);
+builder.set_type(EntityType.Player);
+builder.position().set_x(1);
+builder.insert_name("Player");
+const related = builder.insert_related(2);
+related.get(0).insert_name("Rabbit");
+related.get(1).copy_from({ type: EntityType.Neutral, position: { x: 4, y: 8, z: 16 }, name: "Fox", related: [] });
+const buffer = backend.build(); // or `backend.buildView()` to avoid copying
+
+// ...and read only what is needed, without decoding the whole buffer
+const view = Entity.view(buffer); // throws if the buffer is invalid
+for (const other of view.get_related()) {
+    console.log(other.get_name(), other.get_position().get_x());
+}
+```
